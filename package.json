@@ -1,0 +1,28 @@
+{
+  "name": "appium-plugin-playback",
+  "version": "1.0.0",
+  "description": "Appium plugin: paste a recorded WebdriverIO script (from Appium Inspector's recorder) into a web page and play it back, with repeat, delay and session reuse",
+  "keywords": ["appium", "appium-plugin", "playback", "recorder"],
+  "license": "MIT",
+  "main": "index.mjs",
+  "type": "module",
+  "exports": {
+    ".": { "import": "./index.mjs" },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.mjs", "lib", "ui", "README.md", "LICENSE"],
+  "peerDependencies": {
+    "appium": "^3.0.0-beta.0"
+  },
+  "dependencies": {
+    "@appium/base-plugin": "^3.2.1",
+    "webdriverio": "^8.40.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
+  "appium": {
+    "pluginName": "playback",
+    "mainClass": "PlaybackPlugin"
+  }
+}

@@ -6,7 +6,7 @@ Appium Inspector's recorder gives you code, but no way to run it again. This plu
 your Appium server where you paste the recorded **JS - WebdriverIO** script and click **Run**. It
 connects to the Appium server it is running in and executes the script, with live output.
 
-![Appium Playback page](docs/screenshot.png)
+![Appium Playback page](https://raw.githubusercontent.com/mega6453/appium-plugin-playback/main/docs/screenshot.png)
 
 ## Features
 
@@ -22,7 +22,11 @@ connects to the Appium server it is running in and executes the script, with liv
 
 ## Install
 
-From npm (once published):
+> **Do not use `npm i appium-plugin-playback`**, even though the npm page shows it. This is an
+> Appium plugin, so install it with the `appium plugin` command below. A plain `npm i` only drops
+> the package into a folder, and Appium will not know about it.
+
+From npm:
 
 ```
 appium plugin install --source=npm appium-plugin-playback

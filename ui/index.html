@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appium Playback</title>
+<style>
+  :root {
+    --bg:#16181d; --panel:#1e2128; --border:#2d313a; --text:#e4e6eb; --muted:#8b92a0;
+    --accent:#3b82f6; --ok:#22c55e; --err:#ef4444; --warn:#f59e0b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f5f6f8; --panel:#fff; --border:#d8dce3; --text:#1c2027; --muted:#667085; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0 8px 0 0; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); display:inline-block; margin-right:6px; }
+  .dot.up { background:var(--ok); } .dot.down { background:var(--err); }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:12px 16px; height:calc(100vh - 58px); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; height:auto; } }
+  .col { display:flex; flex-direction:column; min-height:0; gap:8px; }
+  label { color:var(--muted); font-size:12px; }
+  input, textarea { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px; font:inherit; }
+  input { width:340px; max-width:100%; }
+  textarea { font-family: ui-monospace, Consolas, monospace; font-size:13px; resize:none; white-space:pre; tab-size:2; }
+  #script { flex:1; min-height:240px; }
+  #caps { height:110px; }
+  button { border:1px solid var(--border); background:var(--panel); color:var(--text); border-radius:6px; padding:7px 16px; font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #log { flex:1; overflow:auto; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:8px; font:12.5px/1.5 ui-monospace, Consolas, monospace; white-space:pre-wrap; word-break:break-word; min-height:240px; }
+  .l-iteration { color:var(--accent); margin-top:6px; } .l-summary { font-weight:600; margin-top:6px; }
+  .l-error { color:var(--err); } .l-warn { color:var(--warn); } .l-status { color:var(--accent); font-weight:600; } .l-exit { color:var(--muted); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .badge { padding:2px 10px; border-radius:99px; font-size:12px; background:var(--panel); border:1px solid var(--border); }
+  .badge.running { color:var(--accent); } .badge.passed { color:var(--ok); } .badge.failed { color:var(--err); } .badge.stopped { color:var(--warn); }
+  details summary { cursor:pointer; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Appium Playback</h1>
+  <span><span id="dot" class="dot"></span><span id="appiumState">checking…</span></span>
+  <label for="url">Appium URL</label>
+  <input id="url" value="" spellcheck="false">
+  <span style="flex:1"></span>
+  <label for="repeat">Repeat</label>
+  <input id="repeat" type="number" min="1" value="1" style="width:70px">
+  <label for="delay" title="Seconds to wait before each repeat run">Delay (s)</label>
+  <input id="delay" type="number" min="0" step="any" value="0" style="width:70px">
+  <label title="Create the Appium session once and repeat only the steps (needs recorder format)"><input id="reuse" type="checkbox" style="width:auto"> reuse session</label>
+  <label title="Stop repeating when an iteration fails"><input id="stopOnFail" type="checkbox" checked style="width:auto"> stop on failure</label>
+  <span id="progress" class="badge" style="display:none"></span>
+  <span id="badge" class="badge">idle</span>
+  <button id="run" class="primary" title="Ctrl+Enter">▶ Run</button>
+  <button id="stop" disabled>■ Stop</button>
+</header>
+<main>
+  <section class="col">
+    <label for="script">Script — paste the <b>JS - WebdriverIO</b> export from Appium Inspector's recorder</label>
+    <textarea id="script" spellcheck="false" placeholder="const wdio = require('webdriverio');&#10;..."></textarea>
+    <details>
+      <summary>Capabilities override (optional JSON — replaces capabilities in the script)</summary>
+      <textarea id="caps" spellcheck="false" style="width:100%" placeholder='{"platformName":"Android","appium:automationName":"UiAutomator2","appium:deviceName":"emulator-5554"}'></textarea>
+    </details>
+  </section>
+  <section class="col">
+    <div class="row"><label style="flex:1">Output</label><button id="clear">Clear</button></div>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+$('script').value = store.get('script', '');
+$('caps').value = store.get('caps', '');
+$('url').value = store.get('url', location.origin);
+$('repeat').value = store.get('repeat', '1');
+$('repeat').addEventListener('input', () => store.set('repeat', $('repeat').value));
+$('delay').value = store.get('delay', '0');
+$('delay').addEventListener('input', () => store.set('delay', $('delay').value));
+$('reuse').checked = store.get('reuse', '') === '1';
+$('reuse').addEventListener('change', () => store.set('reuse', $('reuse').checked ? '1' : ''));
+['script', 'caps', 'url'].forEach((id) => $(id).addEventListener('input', () => { store.set(id, $(id).value); if (id === 'url') checkAppium(); }));
+
+function log(type, text) {
+  const d = document.createElement('div');
+  d.className = 'l-' + type;
+  d.textContent = text;
+  const el = $('log');
+  const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+  el.appendChild(d);
+  if (stick) el.scrollTop = el.scrollHeight;
+}
+function setBadge(s) { $('badge').textContent = s; $('badge').className = 'badge ' + s; }
+function setRunning(r) { $('run').disabled = r; $('stop').disabled = !r; }
+
+async function checkAppium() {
+  try {
+    const r = await (await fetch('/playback/api/appium-status?url=' + encodeURIComponent($('url').value))).json();
+    $('dot').className = 'dot ' + (r.ok ? 'up' : 'down');
+    $('appiumState').textContent = r.ok ? 'Appium ' + ((r.build && r.build.version) || 'ready') : 'Appium not reachable';
+  } catch { $('dot').className = 'dot down'; $('appiumState').textContent = 'Appium not reachable'; }
+}
+checkAppium(); setInterval(checkAppium, 5000);
+
+async function run() {
+  if (!$('script').value.trim()) return log('error', 'Paste a script first.');
+  setRunning(true); setBadge('running'); $('progress').style.display = 'none';
+  log('status', '── Run started ' + new Date().toLocaleTimeString() + ' ──');
+  try {
+    const res = await fetch('/playback/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' }, // not JSON: keeps Appium's own body parser out of the way
+      body: JSON.stringify({ script: $('script').value, appiumUrl: $('url').value, capabilities: $('caps').value, repeat: Number($('repeat').value) || 1, stopOnFail: $('stopOnFail').checked, reuseSession: $('reuse').checked, delay: Number($('delay').value) || 0 })
+    });
+    if (!res.ok || !res.body) {
+      const j = await res.json().catch(() => ({}));
+      log('error', j.error || 'Request failed (' + res.status + ')');
+      setBadge('failed');
+    } else {
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const l of lines) {
+          if (!l) continue;
+          const m = JSON.parse(l);
+          if (m.type === 'status') setBadge(m.text);
+          else if (m.type === 'progress') { $('progress').style.display = ''; $('progress').textContent = m.text.replace('/', ' / ') + ' completed'; }
+          else log(m.type, m.text);
+        }
+      }
+    }
+  } catch (e) { log('error', String(e)); setBadge('failed'); }
+  setRunning(false);
+}
+async function stop() { $('stop').disabled = true; log('warn', 'Stopping…'); await fetch('/playback/api/stop', { method: 'POST' }); }
+
+$('run').onclick = run;
+$('stop').onclick = stop;
+$('clear').onclick = () => { $('log').textContent = ''; setBadge('idle'); };
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter' && !$('run').disabled) run(); });
+</script>
+</body>
+</html>

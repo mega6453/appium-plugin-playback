@@ -1,20 +1,38 @@
 {
   "name": "appium-plugin-playback",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Appium plugin: paste a recorded WebdriverIO script (from Appium Inspector's recorder) into a web page and play it back, with repeat, delay and session reuse",
-  "keywords": ["appium", "appium-plugin", "playback", "recorder"],
+  "keywords": [
+    "appium",
+    "appium-plugin",
+    "playback",
+    "recorder"
+  ],
   "author": "Meganathan C",
   "license": "MIT",
   "homepage": "https://github.com/mega6453/appium-plugin-playback#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/mega6453/appium-plugin-playback.git" },
-  "bugs": { "url": "https://github.com/mega6453/appium-plugin-playback/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mega6453/appium-plugin-playback.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mega6453/appium-plugin-playback/issues"
+  },
   "main": "index.mjs",
   "type": "module",
   "exports": {
-    ".": { "import": "./index.mjs" },
+    ".": {
+      "import": "./index.mjs"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["index.mjs", "lib", "ui", "README.md", "LICENSE"],
+  "files": [
+    "index.mjs",
+    "lib",
+    "ui",
+    "README.md",
+    "LICENSE"
+  ],
   "peerDependencies": {
     "appium": "^3.0.0-beta.0"
   },

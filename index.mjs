@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
 import {fork, execFile} from 'node:child_process';
 
 import {BasePlugin} from '@appium/base-plugin';
@@ -11,6 +12,9 @@ const RUNS_DIR = path.join(PLUGIN_DIR, '.runs'); // temp scripts; resolves webdr
 const UI_FILE = path.join(PLUGIN_DIR, 'ui', 'index.html');
 const PRELOAD = path.join(PLUGIN_DIR, 'lib', 'preload.cjs');
 const RUNNER = path.join(PLUGIN_DIR, 'lib', 'runner.cjs');
+const STEP_RUNNER = path.join(PLUGIN_DIR, 'lib', 'step-runner.cjs');
+const RUNNER_UI_FILE = path.join(PLUGIN_DIR, 'ui', 'runner.html');
+const STEPS = createRequire(import.meta.url)('./lib/steps.cjs'); // step command registry
 
 let current = null; // the one running playback: { child, file, stopped }
 
@@ -217,6 +221,97 @@ function handleRun(req, res, body) {
   })();
 }
 
+// ---------- step-based Test Runner (/playback/runner) ---------------------------------------
+// Steps are plain data validated against the command registry; no user code is executed.
+function handleStepsRun(req, res, body) {
+  if (current) return json(res, 409, {error: 'A script is already running'});
+  let p;
+  try { p = JSON.parse(body); } catch { return json(res, 400, {error: 'Invalid JSON'}); }
+
+  if (!Array.isArray(p.steps) || !p.steps.length) return json(res, 400, {error: 'No steps to run'});
+  const steps = [];
+  for (const [i, s] of p.steps.entries()) {
+    const cmd = s && STEPS.byId[s.type];
+    if (!cmd) return json(res, 400, {error: `Step ${i + 1}: unknown command "${s && s.type}"`});
+    const props = {};
+    for (const def of cmd.props) {
+      const v = s.props && s.props[def.key];
+      if (v !== undefined && v !== null) props[def.key] = String(v);
+    }
+    steps.push({type: cmd.id, enabled: s.enabled !== false, props});
+  }
+  if (!steps.some((s) => s.enabled)) return json(res, 400, {error: 'All steps are unchecked'});
+
+  let appiumUrl;
+  if (p.appiumUrl && String(p.appiumUrl).trim()) {
+    try { new URL(p.appiumUrl); appiumUrl = p.appiumUrl.trim(); }
+    catch { return json(res, 400, {error: 'Invalid Appium URL'}); }
+  }
+
+  const runId = `steps-${Date.now()}`;
+  fs.mkdirSync(RUNS_DIR, {recursive: true});
+  const file = path.join(RUNS_DIR, `${runId}.json`);
+  fs.writeFileSync(file, JSON.stringify({
+    steps,
+    repeat: Math.max(1, parseInt(p.repeat, 10) || 1),
+    delayMs: Math.round(Math.max(0, Math.min(3600, Number(p.delay) || 0)) * 1000),
+    stopOnFail: p.stopOnFail !== false,
+    screenshotEach: p.screenshotEach === true,
+    shotDir: path.join(RUNS_DIR, 'screenshots', runId),
+  }));
+
+  res.writeHead(200, {'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache'});
+  const send = (type, text) => {
+    if (!res.writableEnded) res.write(JSON.stringify({type, text}) + '\n');
+  };
+
+  const state = {child: null, file, stopped: false};
+  current = state;
+  send('status', 'running');
+
+  const child = fork(STEP_RUNNER, [], {
+    cwd: PLUGIN_DIR,
+    execArgv: ['-r', PRELOAD],
+    env: {
+      ...process.env,
+      PLAYBACK_OVERRIDE: JSON.stringify(appiumUrl ? {url: appiumUrl} : {}),
+      PLAYBACK_STEPS_FILE: file,
+    },
+    silent: true,
+  });
+  state.child = child;
+  child.on('message', (m) => {
+    if (m && m.type && m.text !== undefined) send(m.type, m.text);
+  });
+  const pipeLines = (stream, type) => {
+    let buf = '';
+    stream.on('data', (d) => {
+      buf += d.toString();
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      lines.forEach((l) => send(type, l));
+    });
+    stream.on('end', () => { if (buf) send(type, buf); });
+  };
+  pipeLines(child.stdout, 'log');
+  pipeLines(child.stderr, 'error');
+
+  let finished = false;
+  const finish = (exitCode, signal) => {
+    if (finished) return;
+    finished = true;
+    if (current === state) current = null;
+    fs.unlink(file, () => {});
+    const stopped = state.stopped || exitCode === 130;
+    send('exit', `Process exited with code ${exitCode}${signal ? ' (' + signal + ')' : ''}`);
+    send('status', stopped ? 'stopped' : (exitCode === 0 ? 'passed' : 'failed'));
+    res.end();
+  };
+  child.on('exit', finish);
+  child.on('error', (e) => { send('error', String(e)); finish(1); });
+  res.on('close', () => { if (current === state) requestStop(state); });
+}
+
 function handleStop(res) {
   if (!current) return json(res, 200, {ok: true, running: false});
   requestStop(current);
@@ -247,6 +342,12 @@ async function route(req, res) {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
       return res.end(fs.readFileSync(UI_FILE));
     }
+    if (req.method === 'GET' && sub === '/runner') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      return res.end(fs.readFileSync(RUNNER_UI_FILE));
+    }
+    if (req.method === 'GET' && sub === '/api/steps/commands') return json(res, 200, STEPS.meta());
+    if (req.method === 'POST' && sub === '/api/steps/run') return handleStepsRun(req, res, await readBody(req));
     if (req.method === 'POST' && sub === '/api/run') return handleRun(req, res, await readBody(req));
     if (req.method === 'POST' && sub === '/api/stop') return handleStop(res);
     if (req.method === 'GET' && sub === '/api/appium-status') {

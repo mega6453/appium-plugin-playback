@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appium Playback — Step Runner</title>
+<style>
+  :root {
+    --bg:#16181d; --panel:#1e2128; --border:#2d313a; --text:#e4e6eb; --muted:#8b92a0;
+    --accent:#3b82f6; --sel:#1d4ed8; --ok:#22c55e; --err:#ef4444; --warn:#f59e0b;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f5f6f8; --panel:#fff; --border:#d8dce3; --text:#1c2027; --muted:#667085; --sel:#bfdbfe; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0 8px 0 0; }
+  a { color:var(--accent); }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); display:inline-block; margin-right:6px; }
+  .dot.up { background:var(--ok); } .dot.down { background:var(--err); }
+  main { display:grid; grid-template-columns: 1.1fr 1fr; gap:12px; padding:12px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  .col { display:flex; flex-direction:column; gap:8px; min-width:0; }
+  label { color:var(--muted); font-size:12px; }
+  input, select, textarea { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font:inherit; }
+  button { border:1px solid var(--border); background:var(--panel); color:var(--text); border-radius:6px; padding:6px 14px; font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .box { background:var(--panel); border:1px solid var(--border); border-radius:6px; }
+  #steps { height:300px; overflow:auto; }
+  #steps .step { display:flex; gap:10px; align-items:center; padding:5px 10px; cursor:pointer; border-bottom:1px solid var(--border); }
+  #steps .step.sel { background:var(--sel); }
+  #steps .step.off span { opacity:.45; text-decoration:line-through; }
+  #steps .empty { padding:12px; color:var(--muted); }
+  table.props { width:100%; border-collapse:collapse; }
+  table.props th, table.props td { border-bottom:1px solid var(--border); padding:4px 8px; text-align:left; font-weight:normal; }
+  table.props th { width:40%; color:var(--muted); }
+  table.props input, table.props select { width:100%; }
+  #propsBox { min-height:150px; }
+  #help { padding:8px; min-height:80px; white-space:pre-wrap; }
+  #log { height:200px; overflow:auto; padding:8px; font:12.5px/1.5 ui-monospace, Consolas, monospace; white-space:pre-wrap; word-break:break-word; }
+  .l-iteration { color:var(--accent); margin-top:6px; } .l-summary { font-weight:600; margin-top:6px; }
+  .l-error { color:var(--err); } .l-warn { color:var(--warn); } .l-status { color:var(--accent); font-weight:600; } .l-exit { color:var(--muted); }
+  .badge { padding:2px 10px; border-radius:99px; font-size:12px; background:var(--panel); border:1px solid var(--border); }
+  .badge.running { color:var(--accent); } .badge.passed { color:var(--ok); } .badge.failed { color:var(--err); } .badge.stopped { color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Step Runner</h1>
+  <a href="/playback">← Script playback</a>
+  <span><span id="dot" class="dot"></span><span id="appiumState">checking…</span></span>
+  <label for="url">Appium URL</label>
+  <input id="url" style="width:300px" spellcheck="false">
+  <span style="flex:1"></span>
+  <span id="progress" class="badge" style="display:none"></span>
+  <span id="badge" class="badge">idle</span>
+</header>
+<main>
+  <section class="col">
+    <div class="row">
+      <button id="new">New</button>
+      <button id="save">Save Script</button>
+      <button id="load">Load Script</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <span style="flex:1"></span>
+      <select id="cmdSelect" title="Command to add"></select>
+      <button id="add">Add</button>
+    </div>
+    <div id="steps" class="box"></div>
+    <div class="row">
+      <button id="up" title="Move up">▲</button>
+      <button id="down" title="Move down">▼</button>
+      <button id="del">Delete</button>
+    </div>
+    <label>Execution Status:</label>
+    <div id="log" class="box"></div>
+    <div class="row">
+      <label><input id="shotEach" type="checkbox"> Take Screenshot after every step</label>
+    </div>
+    <div class="row">
+      <button id="runOnce" class="primary">Run Once</button>
+      <button id="runRepeat">Repeat Count</button>
+      <input id="count" type="number" min="1" value="2" style="width:70px" title="Repeat count">
+      <label for="delay">Delay (s)</label>
+      <input id="delay" type="number" min="0" step="any" value="0" style="width:70px" title="Seconds to wait before each repeat">
+      <label><input id="stopOnFail" type="checkbox" checked> stop on failure</label>
+      <button id="stop" disabled>■ Stop</button>
+      <button id="clear">Clear log</button>
+    </div>
+  </section>
+  <section class="col">
+    <div id="propsBox" class="box"><table class="props"><thead><tr><th>Property</th><th>Value</th></tr></thead><tbody id="props"></tbody></table></div>
+    <div id="help" class="box"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+};
+let commands = [];
+let steps = [];      // { type, enabled, props }
+let sel = -1;
+const cmdOf = (type) => commands.find((c) => c.id === type);
+const fill = (tpl, p) => tpl.replace(/\{(\w+)(?:\|([^}]*))?\}/g, (_, k, d) => (p[k] && p[k].trim() ? p[k] : (d || '…')));
+const persist = () => store.set('steps', JSON.stringify(steps));
+
+function stepLabel(s) { const c = cmdOf(s.type); return c ? fill(c.summary, s.props) : s.type; }
+
+function renderSteps() {
+  const box = $('steps');
+  box.textContent = '';
+  if (!steps.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No steps yet. Pick a command and click Add.'; box.appendChild(d); }
+  steps.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'step' + (i === sel ? ' sel' : '') + (s.enabled ? '' : ' off');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = s.enabled;
+    cb.onclick = (e) => e.stopPropagation();
+    cb.onchange = () => { s.enabled = cb.checked; persist(); renderSteps(); };
+    const t = document.createElement('span');
+    t.textContent = (i + 1) + '. ' + stepLabel(s);
+    row.append(cb, t);
+    row.onclick = () => select(i);
+    box.appendChild(row);
+  });
+}
+
+function showHelp(text) { $('help').textContent = text || ''; }
+
+function renderProps() {
+  const body = $('props');
+  body.textContent = '';
+  const s = steps[sel];
+  if (!s) return showHelp('');
+  const c = cmdOf(s.type);
+  showHelp(c.label + ': ' + c.help);
+  for (const def of c.props) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = def.label + (def.required ? ' *' : '');
+    let input;
+    if (def.type === 'select') {
+      input = document.createElement('select');
+      for (const o of def.options) { const op = document.createElement('option'); op.textContent = o; input.appendChild(op); }
+    } else if (def.type === 'boolean') {
+      input = document.createElement('input');
+      input.type = 'checkbox';
+      input.style.width = 'auto';
+    } else {
+      input = document.createElement('input');
+      input.type = def.type === 'number' ? 'number' : 'text';
+      input.spellcheck = false;
+    }
+    const isBool = def.type === 'boolean';
+    if (isBool) input.checked = (s.props[def.key] ?? def.default) === 'true';
+    else input.value = s.props[def.key] ?? '';
+    const onEdit = () => { s.props[def.key] = isBool ? String(input.checked) : input.value; persist(); renderSteps(); };
+    input.addEventListener('input', onEdit);
+    input.addEventListener('change', onEdit);
+    const helpText = () => {
+      const oh = def.optionHelp && def.type === 'select' ? def.optionHelp[input.value] : '';
+      return def.label + ': ' + (oh ? input.value + ' - ' + oh : def.help);
+    };
+    input.addEventListener('focus', () => showHelp(helpText()));
+    input.addEventListener('change', () => showHelp(helpText()));
+    input.addEventListener('keyup', () => { if (def.optionHelp) showHelp(helpText()); });
+    const td = document.createElement('td');
+    td.appendChild(input);
+    tr.append(th, td);
+    body.appendChild(tr);
+  }
+}
+
+function select(i) { sel = i; renderSteps(); renderProps(); }
+
+function addStep(type) {
+  const c = cmdOf(type);
+  const props = {};
+  for (const def of c.props) props[def.key] = def.default || '';
+  steps.push({ type, enabled: true, props });
+  persist();
+  select(steps.length - 1);
+}
+
+$('add').onclick = () => { if ($('cmdSelect').value) addStep($('cmdSelect').value); };
+$('del').onclick = () => { if (sel < 0) return; steps.splice(sel, 1); persist(); select(Math.min(sel, steps.length - 1)); };
+$('up').onclick = () => { if (sel > 0) { [steps[sel - 1], steps[sel]] = [steps[sel], steps[sel - 1]]; persist(); select(sel - 1); } };
+$('down').onclick = () => { if (sel >= 0 && sel < steps.length - 1) { [steps[sel + 1], steps[sel]] = [steps[sel], steps[sel + 1]]; persist(); select(sel + 1); } };
+$('new').onclick = () => { if (steps.length && !confirm('Discard the current steps?')) return; steps = []; persist(); select(-1); };
+
+$('save').onclick = () => {
+  const blob = new Blob([JSON.stringify({ steps }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'test-script.json'; a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('load').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0]; $('file').value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data.steps)) throw new Error('missing "steps" array');
+    const bad = data.steps.find((s) => !cmdOf(s.type));
+    if (bad) throw new Error('unknown command "' + bad.type + '"');
+    steps = data.steps.map((s) => ({ type: s.type, enabled: s.enabled !== false, props: { ...(s.props || {}) } }));
+    persist(); select(steps.length ? 0 : -1);
+  } catch (e) { log('error', 'Could not load script: ' + e.message); }
+};
+
+// ---- run ----
+function log(type, text) {
+  const d = document.createElement('div');
+  d.className = 'l-' + type;
+  d.textContent = text;
+  const el = $('log');
+  const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+  el.appendChild(d);
+  if (stick) el.scrollTop = el.scrollHeight;
+}
+function setBadge(s) { $('badge').textContent = s; $('badge').className = 'badge ' + s; }
+function setRunning(r) { $('runOnce').disabled = r; $('runRepeat').disabled = r; $('stop').disabled = !r; }
+
+async function run(repeat) {
+  if (!steps.some((s) => s.enabled)) return log('error', 'Add and check at least one step first.');
+  setRunning(true); setBadge('running'); $('progress').style.display = 'none';
+  log('status', '── Run started ' + new Date().toLocaleTimeString() + ' ──');
+  try {
+    const res = await fetch('/playback/api/steps/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' }, // not JSON: keeps Appium's own body parser out of the way
+      body: JSON.stringify({ steps, appiumUrl: $('url').value, repeat, delay: Number($('delay').value) || 0,
+        stopOnFail: $('stopOnFail').checked, screenshotEach: $('shotEach').checked })
+    });
+    if (!res.ok || !res.body) {
+      const j = await res.json().catch(() => ({}));
+      log('error', j.error || 'Request failed (' + res.status + ')');
+      setBadge('failed');
+    } else {
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const l of lines) {
+          if (!l) continue;
+          const m = JSON.parse(l);
+          if (m.type === 'status') setBadge(m.text);
+          else if (m.type === 'progress') { $('progress').style.display = ''; $('progress').textContent = m.text.replace('/', ' / ') + ' completed'; }
+          else log(m.type, m.text);
+        }
+      }
+    }
+  } catch (e) { log('error', String(e)); setBadge('failed'); }
+  setRunning(false);
+}
+
+$('runOnce').onclick = () => run(1);
+$('runRepeat').onclick = () => run(Math.max(1, parseInt($('count').value, 10) || 1));
+$('stop').onclick = async () => { $('stop').disabled = true; log('warn', 'Stopping…'); await fetch('/playback/api/stop', { method: 'POST' }); };
+$('clear').onclick = () => { $('log').textContent = ''; setBadge('idle'); };
+
+// ---- settings + Appium status ----
+$('url').value = store.get('url', location.origin);
+$('url').addEventListener('input', () => { store.set('url', $('url').value); checkAppium(); });
+for (const [id, key, d] of [['count', 'count', '2'], ['delay', 'rdelay', '0']]) {
+  $(id).value = store.get(key, d);
+  $(id).addEventListener('input', () => store.set(key, $(id).value));
+}
+$('shotEach').checked = store.get('shotEach', '') === '1';
+$('shotEach').onchange = () => store.set('shotEach', $('shotEach').checked ? '1' : '');
+
+async function checkAppium() {
+  try {
+    const r = await (await fetch('/playback/api/appium-status?url=' + encodeURIComponent($('url').value))).json();
+    $('dot').className = 'dot ' + (r.ok ? 'up' : 'down');
+    $('appiumState').textContent = r.ok ? 'Appium ' + ((r.build && r.build.version) || 'ready') : 'Appium not reachable';
+  } catch { $('dot').className = 'dot down'; $('appiumState').textContent = 'Appium not reachable'; }
+}
+
+(async function init() {
+  checkAppium(); setInterval(checkAppium, 5000);
+  commands = await (await fetch('/playback/api/steps/commands')).json();
+  for (const c of commands) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.label; $('cmdSelect').appendChild(o); }
+  try { steps = (JSON.parse(store.get('steps', '[]')) || []).filter((s) => cmdOf(s.type)); } catch { steps = []; }
+  select(steps.length ? 0 : -1);
+})();
+</script>
+</body>
+</html>

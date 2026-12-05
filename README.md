@@ -17,6 +17,7 @@ connects to the Appium server it is running in and executes the script, with liv
 - **Reuse session**: create the Appium session once and repeat only the steps
 - **Stop** button that ends the run and deletes the Appium session
 - Optional **Appium URL** and **capabilities override**, so one script can target another server or device
+- **Test Runner** (`/playback/runner`): build a test from steps instead of pasting code (see below)
 - Works with both recorder formats: ES module (`import {remote} from 'webdriverio'`, webdriverio ≥ 9.7
   exports) and CommonJS (`require("webdriverio")`)
 
@@ -54,6 +55,35 @@ Then open <http://127.0.0.1:4723/playback>.
 2. Copy the code and paste it into the **Script** box on the playback page.
 3. Optionally set **Repeat**, **Delay (s)**, and whether to **reuse session**.
 4. Click **Run** (or press Ctrl+Enter). Watch the output; click **Stop** to cancel.
+
+### Test Runner (step-based)
+
+Open <http://127.0.0.1:4723/playback/runner> to build a test without writing code. Pick a command,
+click **Add**, and fill in its properties on the right; the help box under the properties describes
+the field (and, for dropdowns such as Device Action, the selected option). Reorder with ▲ / ▼,
+untick a step to skip it, and use **Save Script** / **Load Script** to keep tests as JSON files.
+
+Run it once, or with **Repeat Count**, **Delay (s)** between repeats and **stop on failure**. Each
+run creates its own Appium session (add **Set Device** first) and ends it when it finishes.
+**Take Screenshot after every step** saves PNGs under `.runs/screenshots/` in the plugin folder.
+Steps are plain data checked against the command list; no user code is executed.
+
+| Group | Commands |
+|---|---|
+| Session | Set Device |
+| Tap and type | Click Element, Click on coordinates, Send Text, Send Text With Random Values, Send Text Without Element, Clear Text |
+| Gestures | Swipe / Scroll, Scroll to Element, Long Press, Double Tap, Drag and Drop |
+| Waiting | Wait for element visible, Wait for element to vanish, Sleep |
+| App and device | Install App, Launch App (optional fresh launch), Kill App, Uninstall App, Take Screenshot, Device Action (Back, Home, Recent Apps, Enter, Hide Keyboard, Lock, Unlock, Landscape, Portrait) |
+
+Notes on the gestures:
+
+- **Swipe direction** is the way the finger moves, so swipe **Up** to scroll a list further down.
+- Swipe, Scroll to Element, Long Press, Double Tap and Drag and Drop use W3C touch actions. Long
+  Press, Double Tap and Drag and Drop take either an element locator (its center) or X / Y pixels.
+- **Scroll to Element** swipes (optionally inside an area element) until the target is visible, up
+  to **Max Swipes**, and can tap it once found.
+- Back, Recent Apps and Enter are Android only.
 
 ### Using it together with other plugins
 

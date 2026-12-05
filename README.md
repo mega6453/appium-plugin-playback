@@ -129,7 +129,9 @@ you fully trust.
 - Appium 3.6.0, Node 22, Windows 11, Android (UiAutomator2) device.
 - The plugin route, ESM and CommonJS scripts, repeat, delay and reuse session were verified against
   a mock WebDriver server; the same playback engine was used on a real Android device.
-- Not tested: iOS, macOS, Linux, Appium 2.
+- The step-based Test Runner: every command was run on a real device, including the iOS home
+  screen long press and drag and drop.
+- Not tested: macOS, Linux, Appium 2.
 
 ## License
 

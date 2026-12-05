@@ -106,7 +106,7 @@ let commands = [];
 let steps = [];      // { type, enabled, props }
 let sel = -1;
 const cmdOf = (type) => commands.find((c) => c.id === type);
-const fill = (tpl, p) => tpl.replace(/\{(\w+)(?:\|([^}]*))?\}/g, (_, k, d) => (p[k] && p[k].trim() ? p[k] : (d || '…')));
+const fill = (tpl, p) => tpl.replace(/\{(\w+)(?:\|((?:[^{}]|\{\w+\})*))?\}/g, (_, k, d) => (p[k] && p[k].trim() ? p[k] : (d ? fill(d, p) : '…')));
 const persist = () => store.set('steps', JSON.stringify(steps));
 
 function stepLabel(s) { const c = cmdOf(s.type); return c ? fill(c.summary, s.props) : s.type; }

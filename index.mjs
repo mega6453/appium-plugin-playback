@@ -238,7 +238,12 @@ function handleStepsRun(req, res, body) {
       const v = s.props && s.props[def.key];
       if (v !== undefined && v !== null) props[def.key] = String(v);
     }
-    steps.push({type: cmd.id, enabled: s.enabled !== false, props});
+    const enabled = s.enabled !== false;
+    if (enabled) {
+      try { STEPS.resolveProps(cmd, props); } // required fields + per-command checks, before anything runs
+      catch (e) { return json(res, 400, {error: `Step ${i + 1} (${cmd.label}): ${e.message}`}); }
+    }
+    steps.push({type: cmd.id, enabled, props});
   }
   if (!steps.some((s) => s.enabled)) return json(res, 400, {error: 'All steps are unchecked'});
 

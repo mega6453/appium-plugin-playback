@@ -1,25 +1,17 @@
 # appium-plugin-playback
 
-An [Appium](https://appium.io) 3 plugin that **plays back scripts recorded in Appium Inspector**.
+An [Appium](https://appium.io) 3 plugin that adds two ways to run mobile tests from a web page on your
+Appium server, with live output and no extra tooling:
 
-Appium Inspector's recorder gives you code, but no way to run it again. This plugin adds a page to
-your Appium server where you paste the recorded **JS - WebdriverIO** script and click **Run**. It
-connects to the Appium server it is running in and executes the script, with live output.
+1. **Script Playback**: paste a script recorded in Appium Inspector and run it again, as many times as you like.
+2. **Step Runner**: build a test from ready-made steps (tap, type, swipe, wait, launch app...) without writing any code.
 
-![Appium Playback page](https://raw.githubusercontent.com/mega6453/appium-plugin-playback/main/docs/screenshot.png)
+Both pages connect to the Appium server they are running in.
 
-## Features
-
-- Paste a recorded script and run it against the local Appium server
-- **Repeat** the run N times (no upper limit), with a live `x / y completed` counter
-- **Delay** (seconds) between repeats
-- **Stop on failure** or keep going and get a pass/fail summary
-- **Reuse session**: create the Appium session once and repeat only the steps
-- **Stop** button that ends the run and deletes the Appium session
-- Optional **Appium URL** and **capabilities override**, so one script can target another server or device
-- **Test Runner** (`/playback/runner`): build a test from steps instead of pasting code (see below)
-- Works with both recorder formats: ES module (`import {remote} from 'webdriverio'`, webdriverio ≥ 9.7
-  exports) and CommonJS (`require("webdriverio")`)
+| Feature | Page | Use it when |
+|---|---|---|
+| Script Playback | `http://127.0.0.1:4723/playback` | You already have a recorded **JS - WebdriverIO** script and want to replay it |
+| Step Runner | `http://127.0.0.1:4723/playback/runner` | You want to compose a test from steps, save it as a file and re-run it |
 
 ## Install
 
@@ -47,43 +39,7 @@ appium --use-plugins=playback
 The `npm install` step is required: a local install only links the folder and does not fetch the
 plugin's dependencies (webdriverio). `--source=local` links the folder (no copy), so keep it in place.
 
-Then open <http://127.0.0.1:4723/playback>.
-
-## Usage
-
-1. In Appium Inspector, record your steps and pick **JS - WebdriverIO** in the code dropdown.
-2. Copy the code and paste it into the **Script** box on the playback page.
-3. Optionally set **Repeat**, **Delay (s)**, and whether to **reuse session**.
-4. Click **Run** (or press Ctrl+Enter). Watch the output; click **Stop** to cancel.
-
-### Test Runner (step-based)
-
-Open <http://127.0.0.1:4723/playback/runner> to build a test without writing code. Pick a command,
-click **Add**, and fill in its properties on the right; the help box under the properties describes
-the field (and, for dropdowns such as Device Action, the selected option). Reorder with ▲ / ▼,
-untick a step to skip it, and use **Save Script** / **Load Script** to keep tests as JSON files.
-
-Run it once, or with **Repeat Count**, **Delay (s)** between repeats and **stop on failure**. Each
-run creates its own Appium session (add **Set Device** first) and ends it when it finishes.
-**Take Screenshot after every step** saves PNGs under `.runs/screenshots/` in the plugin folder.
-Steps are plain data checked against the command list; no user code is executed.
-
-| Group | Commands |
-|---|---|
-| Session | Set Device |
-| Tap and type | Click Element, Click on coordinates, Send Text, Send Text With Random Values, Send Text Without Element, Clear Text |
-| Gestures | Swipe / Scroll, Scroll to Element, Long Press, Double Tap, Drag and Drop |
-| Waiting | Wait for element visible, Wait for element to vanish, Sleep |
-| App and device | Install App, Launch App (optional fresh launch), Kill App, Uninstall App, Take Screenshot, Device Action (Back, Home, Recent Apps, Enter, Hide Keyboard, Lock, Unlock, Landscape, Portrait) |
-
-Notes on the gestures:
-
-- **Swipe direction** is the way the finger moves, so swipe **Up** to scroll a list further down.
-- Swipe, Scroll to Element, Long Press, Double Tap and Drag and Drop use W3C touch actions. Long
-  Press, Double Tap and Drag and Drop take either an element locator (its center) or X / Y pixels.
-- **Scroll to Element** swipes (optionally inside an area element) until the target is visible, up
-  to **Max Swipes**, and can tap it once found.
-- Back, Recent Apps and Enter are Android only.
+Then open the page for the feature you want (see the table above).
 
 ### Using it together with other plugins
 
@@ -95,20 +51,41 @@ appium --use-plugins=inspector,playback
 
 Launchers that add their own `--use-plugins=...` flag after yours will override it.
 
+---
+
+## 1. Script Playback
+
+Appium Inspector's recorder gives you code, but no way to run it again. Script Playback adds a page
+where you paste the recorded **JS - WebdriverIO** script and click **Run**. It executes the script
+against the Appium server, with live output.
+
+![Appium Playback page](https://raw.githubusercontent.com/mega6453/appium-plugin-playback/main/docs/screenshot.png)
+
+### Features
+
+- Paste a recorded script and run it against the local Appium server
+- **Repeat** the run N times (no upper limit), with a live `x / y completed` counter
+- **Delay** (seconds) between repeats
+- **Stop on failure** or keep going and get a pass/fail summary
+- **Reuse session**: create the Appium session once and repeat only the steps
+- **Stop** button that ends the run and deletes the Appium session
+- Optional **Appium URL** and **capabilities override**, so one script can target another server or device
+- Works with both recorder formats: ES module (`import {remote} from 'webdriverio'`, webdriverio ≥ 9.7
+  exports) and CommonJS (`require("webdriverio")`)
+
+### Usage
+
+1. In Appium Inspector, record your steps and pick **JS - WebdriverIO** in the code dropdown.
+2. Copy the code and paste it into the **Script** box on the playback page.
+3. Optionally set **Repeat**, **Delay (s)**, and whether to **reuse session**.
+4. Click **Run** (or press Ctrl+Enter). Watch the output; click **Stop** to cancel.
+
 ### Log level
 
 Unless your script sets `logLevel` in its `remote({...})` options, the plugin uses `warn`, so
 webdriverio's per-command INFO trace is hidden. Add `logLevel: "info"` to the script to see it.
 
-## Security
-
-**This plugin executes whatever script is pasted into it.** Appium listens on all network
-interfaces by default, so the plugin accepts requests only from the same machine, with a loopback
-`Host` header and a same-origin `Origin` (this blocks other machines, other websites and DNS
-rebinding). Set `APPIUM_PLAYBACK_ALLOW_REMOTE=1` to disable these checks. Do that only on a network
-you fully trust.
-
-## Notes and limitations
+### Notes and limitations
 
 - **Reuse session** needs the recorder shape: an `async function main()` called last as `main()` or
   `main().catch(...)`, with `import {remote} from 'webdriverio'` or `require("webdriverio")`. Other
@@ -124,14 +101,74 @@ you fully trust.
 - The bundled webdriverio is v8. Commands that exist only in v9 are not available.
 - Only the JS - WebdriverIO export is supported (not Python, Java, .NET, Ruby or Robot Framework).
 
-## Tested on
+---
 
-- Appium 3.6.0, Node 22, Windows 11, Android (UiAutomator2) device.
-- The plugin route, ESM and CommonJS scripts, repeat, delay and reuse session were verified against
-  a mock WebDriver server; the same playback engine was used on a real Android device.
-- The step-based Test Runner: every command was run on a real device, including the iOS home
-  screen long press and drag and drop.
-- Not tested: macOS, Linux, Appium 2.
+## 2. Step Runner
+
+The Step Runner lets you build a test from a list of steps instead of writing code. Each step is a
+command with a few properties, shown in a table on the right; a help box explains the selected
+property (and, for dropdowns such as Device Action, the selected option). Steps are plain data
+checked against the command list, so no user code is executed.
+
+### Features
+
+- **Add** a command, fill in its properties, and reorder steps with ▲ / ▼
+- **Untick** a step to skip it without deleting it
+- **Save Script** / **Load Script**: keep tests as JSON files and share them
+- **Run Once**, or **Repeat Count** with **Delay (s)** between repeats and **stop on failure**
+- Live execution log with a `x / y completed` counter and a **Stop** button
+- **Take Screenshot after every step**: PNGs go to `.runs/screenshots/` in the plugin folder
+- Steps are checked **before the run starts**: a missing required field, or a gesture with no
+  locator and no X / Y, is reported with its step number and nothing runs
+- Optional **Appium URL**, so a test can target another server
+
+### Usage
+
+1. Open the Step Runner page and add **Set Device** as the first step. Choose the platform and,
+   optionally, a device name or UDID. Every run creates its own Appium session and ends it when the run finishes.
+2. Add more steps, for example Launch App, Click Element, Send Text, Swipe / Scroll.
+3. Select a step to edit its properties.
+4. Click **Run Once** (or set a repeat count). Watch the log; click **Stop** to cancel.
+
+### Commands
+
+| Group | Commands |
+|---|---|
+| Session | Set Device |
+| Tap and type | Click Element, Click on coordinates, Send Text, Send Text With Random Values, Send Text Without Element, Clear Text |
+| Gestures | Swipe / Scroll, Scroll to Element, Long Press, Double Tap, Drag and Drop |
+| Waiting | Wait for element visible, Wait for element to vanish, Sleep |
+| App and device | Install App, Launch App (optional fresh launch), Kill App, Uninstall App, Take Screenshot, Device Action (Back, Home, Recent Apps, Enter, Hide Keyboard, Lock, Unlock, Landscape, Portrait) |
+
+Elements are found with an accessibility id, id, XPath, class name, Android UiAutomator, or iOS
+predicate string / class chain.
+
+### Notes on the gestures
+
+- **Swipe direction** is the way the finger moves, so swipe **Up** to scroll a list further down.
+- **Swipe / Scroll** works across the whole screen, or inside an element if you give an area locator.
+- **Scroll to Element** swipes until the target is visible, up to **Max Swipes**, and can tap it once found.
+- **Long Press**, **Double Tap** and **Drag and Drop** take either an element locator (its center) or X / Y pixels.
+- On Android these use W3C touch actions. On iOS they use WebDriverAgent's native gestures
+  (touch and hold, double tap, drag with press duration).
+- Drag and Drop has a **Pick-up Hold** (how long to press the source first) and a **Drag Duration**.
+  On the iOS home screen, try a hold of about 1500 ms and a duration of about 1200 ms.
+- Back, Recent Apps and Enter are Android only.
+
+### Notes and limitations
+
+- Only one run at a time, shared with Script Playback.
+- Run output and screenshots are kept under `.runs/` inside the plugin folder.
+
+---
+
+## Security
+
+**This plugin executes whatever script is pasted into Script Playback.** Appium listens on all network
+interfaces by default, so the plugin accepts requests only from the same machine, with a loopback
+`Host` header and a same-origin `Origin` (this blocks other machines, other websites and DNS
+rebinding). Set `APPIUM_PLAYBACK_ALLOW_REMOTE=1` to disable these checks. Do that only on a network
+you fully trust.
 
 ## License
 

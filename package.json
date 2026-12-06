@@ -1,6 +1,6 @@
 {
   "name": "appium-plugin-playback",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Appium plugin: paste a recorded WebdriverIO script (from Appium Inspector's recorder) into a web page and play it back, with repeat, delay and session reuse",
   "keywords": [
     "appium",

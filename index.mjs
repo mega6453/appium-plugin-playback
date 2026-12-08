@@ -16,6 +16,9 @@ const STEP_RUNNER = path.join(PLUGIN_DIR, 'lib', 'step-runner.cjs');
 const RUNNER_UI_FILE = path.join(PLUGIN_DIR, 'ui', 'runner.html');
 const STEPS = createRequire(import.meta.url)('./lib/steps.cjs'); // step command registry
 
+const VERSION = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'package.json'), 'utf8')).version;
+const page = (file) => fs.readFileSync(file, 'utf8').replaceAll('__VERSION__', VERSION); // fills the version badge
+
 let current = null; // the one running playback: { child, file, stopped }
 
 // ---------- request guard -------------------------------------------------------------------
@@ -262,6 +265,7 @@ function handleStepsRun(req, res, body) {
     delayMs: Math.round(Math.max(0, Math.min(3600, Number(p.delay) || 0)) * 1000),
     stopOnFail: p.stopOnFail !== false,
     screenshotEach: p.screenshotEach === true,
+    reuseSession: p.reuseSession === true,
     shotDir: path.join(RUNS_DIR, 'screenshots', runId),
   }));
 
@@ -345,11 +349,11 @@ async function route(req, res) {
     const sub = req.path.slice(ROOT.length) || '/';
     if (req.method === 'GET' && (sub === '/' || sub === '/index.html')) {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
-      return res.end(fs.readFileSync(UI_FILE));
+      return res.end(page(UI_FILE));
     }
     if (req.method === 'GET' && sub === '/runner') {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
-      return res.end(fs.readFileSync(RUNNER_UI_FILE));
+      return res.end(page(RUNNER_UI_FILE));
     }
     if (req.method === 'GET' && sub === '/api/steps/commands') return json(res, 200, STEPS.meta());
     if (req.method === 'POST' && sub === '/api/steps/run') return handleStepsRun(req, res, await readBody(req));

@@ -50,6 +50,7 @@
 <body>
 <header>
   <h1>Step Runner</h1>
+  <span style="color:var(--muted,#888);font-size:12px" title="Appium Playback plugin version">v__VERSION__</span>
   <a href="/playback">← Script playback</a>
   <span><span id="dot" class="dot"></span><span id="appiumState">checking…</span></span>
   <label for="url">Appium URL</label>
@@ -87,6 +88,7 @@
       <label for="delay">Delay (s)</label>
       <input id="delay" type="number" min="0" step="any" value="0" style="width:70px" title="Seconds to wait before each repeat">
       <label><input id="stopOnFail" type="checkbox" checked> stop on failure</label>
+      <label title="Start the Appium session once (first Set Device) and repeat the steps in it; later Set Device steps are skipped"><input id="reuse" type="checkbox"> reuse session</label>
       <button id="stop" disabled>■ Stop</button>
       <button id="clear">Clear log</button>
     </div>
@@ -235,7 +237,7 @@ async function run(repeat) {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' }, // not JSON: keeps Appium's own body parser out of the way
       body: JSON.stringify({ steps, appiumUrl: $('url').value, repeat, delay: Number($('delay').value) || 0,
-        stopOnFail: $('stopOnFail').checked, screenshotEach: $('shotEach').checked })
+        stopOnFail: $('stopOnFail').checked, screenshotEach: $('shotEach').checked, reuseSession: $('reuse').checked })
     });
     if (!res.ok || !res.body) {
       const j = await res.json().catch(() => ({}));
@@ -275,6 +277,8 @@ for (const [id, key, d] of [['count', 'count', '2'], ['delay', 'rdelay', '0']]) 
   $(id).addEventListener('input', () => store.set(key, $(id).value));
 }
 $('shotEach').checked = store.get('shotEach', '') === '1';
+$('reuse').checked = store.get('reuse', '') === '1';
+$('reuse').onchange = () => store.set('reuse', $('reuse').checked ? '1' : '');
 $('shotEach').onchange = () => store.set('shotEach', $('shotEach').checked ? '1' : '');
 
 async function checkAppium() {
